@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ajaia-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ajaia
+      POSTGRES_PASSWORD: ajaia
+      POSTGRES_DB: ajaia
+    ports:
+      - "127.0.0.1:5544:5432"
+    volumes:
+      - ajaia-pgdata:/var/lib/postgresql/data
+
+volumes:
+  ajaia-pgdata:
