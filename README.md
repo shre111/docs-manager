@@ -20,9 +20,9 @@ documents, import files, and share them with teammates as viewers or editors.
 
 **Stretch features (all implemented)**
 
-- **Real-time collaboration** — live content sync (a collaborator's edits appear in your editor
-  within ~3s, applied only while you're idle so your typing is never overwritten) plus live presence
-  avatars showing who is viewing vs. editing. Polling-based, so it runs on serverless with no extra service.
+- **Real-time collaboration** — true multiplayer editing via a CRDT (Yjs). Edits sync
+  character-by-character, with **live cursors showing each person's name and focus position**, plus
+  presence avatars. Concurrent edits merge automatically (no last-write-wins clobbering).
 - **Comments** — threaded document comments with optional quoted text, resolve/reopen, and delete.
 - **Version history** — automatic throttled snapshots + manual "save version", with one-click restore.
 - **Export** — download as **Markdown**, or **Export to PDF** via a clean print view.
@@ -35,6 +35,7 @@ documents, import files, and share them with teammates as viewers or editors.
 |---|---|
 | Framework | Next.js 16 (App Router) + TypeScript |
 | Editor | TipTap (ProseMirror), content stored as JSON |
+| Real-time | Yjs (CRDT) + TipTap Collaboration/CollaborationCaret over a small WebSocket server |
 | UI | shadcn/ui (Base UI) + Tailwind CSS v4 + lucide icons + next-themes (dark mode) |
 | Database | PostgreSQL + Prisma ORM |
 | Auth | Signed-JWT cookie session with seeded users (mocked, by design) |
@@ -55,8 +56,11 @@ login page) or any email — an account is created on first sign-in.
 
 To demo sharing: sign in as **Alice**, open a document, click **Share**, add `bob@ajaia.test` as
 Editor. Sign out, sign in as **Bob** — the document appears under *Shared with me* and is editable.
-Sign in as **Carol** (Commenter) to see comment-only access; open two browser windows on the same
-document to see live presence avatars.
+Sign in as **Carol** (Commenter) to see comment-only access.
+
+To demo **real-time editing**: open the same document as two different users (e.g. Alice in a normal
+window, Bob in an incognito window). Type in one — text appears character-by-character in the other,
+and you'll see the other person's named cursor move in real time.
 
 ## Run locally
 
@@ -76,9 +80,14 @@ cp .env.example .env        # defaults already point at the docker DB
 npm run db:push
 npm run db:seed
 
-# 5. Start the app
-npm run dev                 # http://localhost:3000
+# 5. Start the app (runs Next.js + the realtime collab server together)
+npm run dev                 # app: http://localhost:3000  ·  collab WS: ws://localhost:1234
 ```
+
+`npm run dev` starts **two** processes via `concurrently`: the Next.js app and the Yjs WebSocket
+server (`collab-server.mjs`). You can also run them separately with `npm run dev:next` and
+`npm run dev:ws`. The collab URL is configured by `NEXT_PUBLIC_COLLAB_WS_URL` (defaults to
+`ws://localhost:1234`).
 
 **No Docker?** Point `DATABASE_URL` in `.env` at any Postgres instance (e.g. a free
 [Neon](https://neon.tech) database), then run steps 4–5.
@@ -87,7 +96,8 @@ npm run dev                 # http://localhost:3000
 
 | Script | Purpose |
 |---|---|
-| `npm run dev` | Start the dev server |
+| `npm run dev` | Start Next.js + the collab WebSocket server together |
+| `npm run dev:next` / `npm run dev:ws` | Start either process on its own |
 | `npm run build` | Production build (runs `prisma generate` first) |
 | `npm test` | Run the Vitest suite |
 | `npm run db:push` | Sync the Prisma schema to the database |
@@ -118,12 +128,18 @@ Three suites cover the highest-risk logic:
    DATABASE_URL="<neon-url>" npx prisma db push
    DATABASE_URL="<neon-url>" npm run db:seed
    ```
+5. **Realtime collab server:** Vercel's serverless runtime can't hold WebSocket connections, so deploy
+   `collab-server.mjs` to any free Node host that supports WebSockets (e.g. Render, Railway, Fly.io) —
+   it's a single file with no DB dependency (`node collab-server.mjs`, set `COLLAB_PORT`). Then set
+   `NEXT_PUBLIC_COLLAB_WS_URL` in Vercel to `wss://your-collab-host`. The rest of the app works without
+   it; only live multiplayer needs it.
 
 ## Limitations (by design)
 
-- **Real-time sync is polling-based and last-write-wins**, not a CRDT. Edits propagate within ~3s and
-  are applied only while you're idle (so your own typing is never clobbered), but two people typing in
-  the exact same spot at the exact same time resolve to the last writer — there is no character-level merge.
+- **The collab WebSocket server keeps live document state in memory** and does its own access check
+  only implicitly (room = document id). Durable storage is Postgres: the focused editor autosaves the
+  document, and a room re-seeds from the DB if the collab server restarts. Production hardening would
+  add WS auth and a persistent Yjs store.
 - **Mocked auth** (no passwords/OAuth) — appropriate for a demo, not production.
 - **Imports convert to a document**; the original file is not stored as a downloadable blob.
 - **PDF export** uses the browser's print-to-PDF (a clean print view) — no server-side PDF engine.

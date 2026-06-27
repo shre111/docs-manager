@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getDocumentAccess } from "@/lib/access";
-import Editor from "@/components/Editor";
+import Editor from "@/components/EditorLoader";
 
 export default async function DocumentPage({
   params,

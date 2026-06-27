@@ -51,7 +51,7 @@ sign out → sign in as Bob → it appears under *Shared with me* and is editabl
 - Automated tests; production-ready build
 
 **All optional stretch features — implemented:**
-- Real-time collaboration: live content sync (~3s) + presence avatars (viewing vs. editing)
+- Real-time collaboration: true CRDT co-editing (Yjs) — character-by-character sync, live named cursors, presence avatars
 - Comments (with quoted text, resolve/reopen, delete)
 - Document version history (auto + manual snapshots, one-click restore)
 - Export to Markdown and PDF
@@ -59,7 +59,7 @@ sign out → sign in as Bob → it appears under *Shared with me* and is editabl
 - Polished shadcn/ui UI with light/dark mode
 
 **Intentionally incomplete (see ARCHITECTURE.md):**
-- Real-time sync is polling + last-write-wins (no character-level CRDT merge)
+- Realtime collab server is in-memory and hosted separately from Vercel (Postgres is the durable store)
 - Mocked auth (no passwords/OAuth)
 - Comments quote a snapshot of selected text rather than tracking live ranges
 

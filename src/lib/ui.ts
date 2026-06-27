@@ -14,10 +14,30 @@ const AVATAR_COLORS = [
   "bg-indigo-500",
 ];
 
-export function colorFor(key: string): string {
+function hashKey(key: string): number {
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  return hash;
+}
+
+export function colorFor(key: string): string {
+  return AVATAR_COLORS[hashKey(key) % AVATAR_COLORS.length];
+}
+
+// Concrete hex colors for live collaboration carets/avatars (CSS values, not classes).
+const CARET_COLORS = [
+  "#ef4444",
+  "#f59e0b",
+  "#10b981",
+  "#0ea5e9",
+  "#8b5cf6",
+  "#d946ef",
+  "#0891b2",
+  "#6366f1",
+];
+
+export function caretColorFor(key: string): string {
+  return CARET_COLORS[hashKey(key) % CARET_COLORS.length];
 }
 
 export function relativeTime(iso: string): string {

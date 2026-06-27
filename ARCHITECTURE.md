@@ -55,13 +55,15 @@ ProseMirror `doc` before it is written.
 
 Each was chosen to add depth without destabilizing the core, and reuses existing infrastructure:
 
-- **Real-time collaboration** — a `Presence` table updated by a 3s heartbeat drives avatars with a
-  viewing/editing state. The same poll powers **live content sync**: when the document's `updatedAt`
-  is newer than what this client last saw *and the user is idle* (no keystroke in 2.5s), it pulls the
-  latest content and applies it with `emitUpdate: false` (guarded so it never triggers an echo save).
-  Applying only while idle is the key design point — it prevents overwriting someone mid-edit.
-  Polling (not WebSockets) is deliberate: it runs on Vercel's serverless runtime with no external
-  realtime service, satisfying the "no paid dependency" constraint.
+- **Real-time collaboration (CRDT)** — true multiplayer editing with **Yjs**. The editor uses TipTap's
+  `Collaboration` + `CollaborationCaret`, bound to a `Y.Doc` synced over a small standalone WebSocket
+  server (`collab-server.mjs`, ~150 lines using the Yjs sync + awareness protocols). Edits merge
+  character-by-character with no last-write-wins clobbering, and **awareness** drives live named cursors
+  and presence avatars. Bridging to durable storage: the first client to open a room **seeds the Y.Doc
+  from the Postgres copy** (and re-seeds if the collab server restarts); the focused editor debounce-saves
+  the document JSON back to Postgres, which keeps versions, export, and reload working off the same
+  `Document.content`. The title is shared via a `Y.Map` so renames sync live too. The editor is loaded
+  client-only (`dynamic(..., { ssr: false })`) because the WebSocket provider can't run during SSR.
 - **Comments** — a `Comment` model with optional quoted text, resolve/reopen, and delete; gated by
   the new `canComment` capability so commenters participate but cannot edit.
 - **Version history** — a `DocumentVersion` table. Snapshots are captured automatically (throttled to
@@ -76,14 +78,16 @@ The UI was rebuilt on **shadcn/ui** (Base UI + Tailwind v4) with light/dark mode
 
 ## What I deliberately did *not* build
 
-- **Character-level co-editing merge** (CRDT/OT). Content sync is live (~3s) and last-write-wins;
-  simultaneous edits to the same spot resolve to the last writer rather than merging.
-  *Next 2–4h:* Yjs + a y-websocket (or y-partykit) provider for merge-free co-editing.
+- **Production-grade collab infrastructure.** The WebSocket relay is in-memory and authorizes only by
+  room id (the document id). *Next:* authenticate the WS handshake against the session and add a
+  persistent Yjs store (e.g. y-leveldb / a database) so live state survives restarts independently of
+  the Postgres snapshot.
 - **Production auth** (passwords/OAuth). *Next:* magic-link or OAuth via NextAuth.
 - **Anchored comments** tied to live text ranges (current comments quote a snapshot of the selection).
 
 ## Known constraints
 
-- Last-write-wins on concurrent content edits (presence indicators mitigate surprise; documented).
+- The collab server must be hosted separately from Vercel (serverless can't hold WebSockets); the rest
+  of the app is fully functional without it — only live multiplayer requires it.
 - Local Postgres is mapped to host port **5544** because two native Postgres instances already
   occupied 5432/5433 on the dev machine; production uses Neon over the standard URL.
