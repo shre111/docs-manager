@@ -20,8 +20,9 @@ documents, import files, and share them with teammates as viewers or editors.
 
 **Stretch features (all implemented)**
 
-- **Real-time collaboration indicators** — live presence avatars showing who is viewing vs. editing
-  (heartbeat + polling), plus a "updated by a collaborator" reload prompt.
+- **Real-time collaboration** — live content sync (a collaborator's edits appear in your editor
+  within ~3s, applied only while you're idle so your typing is never overwritten) plus live presence
+  avatars showing who is viewing vs. editing. Polling-based, so it runs on serverless with no extra service.
 - **Comments** — threaded document comments with optional quoted text, resolve/reopen, and delete.
 - **Version history** — automatic throttled snapshots + manual "save version", with one-click restore.
 - **Export** — download as **Markdown**, or **Export to PDF** via a clean print view.
@@ -120,8 +121,9 @@ Three suites cover the highest-risk logic:
 
 ## Limitations (by design)
 
-- **No real-time *co-editing* of content** (CRDT/merge). Presence indicators are real-time
-  (heartbeat + polling), but concurrent content saves are last-write-wins.
+- **Real-time sync is polling-based and last-write-wins**, not a CRDT. Edits propagate within ~3s and
+  are applied only while you're idle (so your own typing is never clobbered), but two people typing in
+  the exact same spot at the exact same time resolve to the last writer — there is no character-level merge.
 - **Mocked auth** (no passwords/OAuth) — appropriate for a demo, not production.
 - **Imports convert to a document**; the original file is not stored as a downloadable blob.
 - **PDF export** uses the browser's print-to-PDF (a clean print view) — no server-side PDF engine.

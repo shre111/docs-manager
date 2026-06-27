@@ -51,7 +51,7 @@ sign out → sign in as Bob → it appears under *Shared with me* and is editabl
 - Automated tests; production-ready build
 
 **All optional stretch features — implemented:**
-- Real-time collaboration indicators (live presence avatars: viewing vs. editing)
+- Real-time collaboration: live content sync (~3s) + presence avatars (viewing vs. editing)
 - Comments (with quoted text, resolve/reopen, delete)
 - Document version history (auto + manual snapshots, one-click restore)
 - Export to Markdown and PDF
@@ -59,7 +59,7 @@ sign out → sign in as Bob → it appears under *Shared with me* and is editabl
 - Polished shadcn/ui UI with light/dark mode
 
 **Intentionally incomplete (see ARCHITECTURE.md):**
-- No true real-time *co-editing* of content (presence is live; content saves are last-write-wins)
+- Real-time sync is polling + last-write-wins (no character-level CRDT merge)
 - Mocked auth (no passwords/OAuth)
 - Comments quote a snapshot of selected text rather than tracking live ranges
 

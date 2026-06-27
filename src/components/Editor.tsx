@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useEditor, EditorContent, type Editor as TiptapEditor } from "@tiptap/react";
 import { ArrowLeft, MessageSquare, Check, Loader2, Eye, AlertCircle } from "lucide-react";
@@ -45,7 +44,6 @@ export default function Editor({
   collaborators: Collaborator[];
   currentUser: { id: string; name: string };
 }) {
-  const router = useRouter();
   const editable = role === "owner" || role === "editor";
   const canComment = role !== "viewer";
 
@@ -59,6 +57,7 @@ export default function Editor({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypedRef = useRef(0);
   const seenUpdatedAtRef = useRef(initialUpdatedAt);
+  const applyingRemoteRef = useRef(false);
 
   useEffect(() => {
     titleRef.current = title;
@@ -103,7 +102,10 @@ export default function Editor({
 
   useEffect(() => {
     if (!editor) return;
-    const handler = () => scheduleSave();
+    const handler = () => {
+      if (applyingRemoteRef.current) return;
+      scheduleSave();
+    };
     editor.on("update", handler);
     return () => {
       editor.off("update", handler);
@@ -123,7 +125,9 @@ export default function Editor({
   }, [docId]);
 
   useEffect(() => {
+    if (!editor) return;
     let stopped = false;
+
     async function beat() {
       try {
         const editing = editable && Date.now() - lastTypedRef.current < 4000;
@@ -137,25 +141,41 @@ export default function Editor({
         );
         if (stopped) return;
         setActive(res.active);
-        const others = res.active.filter((u) => !u.isSelf);
-        if (res.updatedAt > seenUpdatedAtRef.current && others.length > 0) {
-          seenUpdatedAtRef.current = res.updatedAt;
-          toast("Updated by a collaborator", {
-            description: "Reload to see the latest version.",
-            action: { label: "Reload", onClick: () => router.refresh() },
+
+        // Live sync: pull the latest content when a collaborator has changed it,
+        // but only while this user is idle so we never overwrite mid-edit.
+        const isIdle = Date.now() - lastTypedRef.current > 2500;
+        if (res.updatedAt > seenUpdatedAtRef.current && isIdle && editor) {
+          const { document } = await apiFetch<{
+            document: { content: unknown; title: string; updatedAt: string };
+          }>(`/api/documents/${docId}`);
+          if (stopped) return;
+
+          applyingRemoteRef.current = true;
+          editor.commands.setContent((document.content as object) ?? EMPTY_DOC, {
+            emitUpdate: false,
           });
+          applyingRemoteRef.current = false;
+
+          if (document.title !== titleRef.current) {
+            setTitle(document.title);
+            titleRef.current = document.title;
+          }
+          seenUpdatedAtRef.current = document.updatedAt;
+          toast.info("Synced changes from a collaborator");
         }
       } catch {
-        /* offline heartbeat: ignore */
+        /* transient network/heartbeat error: ignore */
       }
     }
+
     beat();
-    const iv = setInterval(beat, 5000);
+    const iv = setInterval(beat, 3000);
     return () => {
       stopped = true;
       clearInterval(iv);
     };
-  }, [docId, editable, router]);
+  }, [editor, docId, editable]);
 
   const handleRestored = useCallback(
     (content: unknown, restoredTitle: string) => {

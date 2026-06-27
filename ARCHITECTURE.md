@@ -55,10 +55,13 @@ ProseMirror `doc` before it is written.
 
 Each was chosen to add depth without destabilizing the core, and reuses existing infrastructure:
 
-- **Real-time collaboration indicators** — a `Presence` table updated by a 5s heartbeat; clients poll
-  for active users (last-seen < 15s) and render avatars with a viewing/editing state. The same poll
-  surfaces a "updated by a collaborator" prompt by comparing `updatedAt`. Polling (not WebSockets)
-  is the deliberate choice: it works on Vercel's serverless runtime with no external realtime service.
+- **Real-time collaboration** — a `Presence` table updated by a 3s heartbeat drives avatars with a
+  viewing/editing state. The same poll powers **live content sync**: when the document's `updatedAt`
+  is newer than what this client last saw *and the user is idle* (no keystroke in 2.5s), it pulls the
+  latest content and applies it with `emitUpdate: false` (guarded so it never triggers an echo save).
+  Applying only while idle is the key design point — it prevents overwriting someone mid-edit.
+  Polling (not WebSockets) is deliberate: it runs on Vercel's serverless runtime with no external
+  realtime service, satisfying the "no paid dependency" constraint.
 - **Comments** — a `Comment` model with optional quoted text, resolve/reopen, and delete; gated by
   the new `canComment` capability so commenters participate but cannot edit.
 - **Version history** — a `DocumentVersion` table. Snapshots are captured automatically (throttled to
@@ -73,9 +76,9 @@ The UI was rebuilt on **shadcn/ui** (Base UI + Tailwind v4) with light/dark mode
 
 ## What I deliberately did *not* build
 
-- **True real-time co-editing** (CRDT/operational transform). Presence is live, but concurrent content
-  saves remain last-write-wins. *Next 2–4h:* Yjs + a y-websocket (or y-partykit) provider for merge-free
-  co-editing.
+- **Character-level co-editing merge** (CRDT/OT). Content sync is live (~3s) and last-write-wins;
+  simultaneous edits to the same spot resolve to the last writer rather than merging.
+  *Next 2–4h:* Yjs + a y-websocket (or y-partykit) provider for merge-free co-editing.
 - **Production auth** (passwords/OAuth). *Next:* magic-link or OAuth via NextAuth.
 - **Anchored comments** tied to live text ranges (current comments quote a snapshot of the selection).
 
