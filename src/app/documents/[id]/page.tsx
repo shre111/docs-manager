@@ -20,8 +20,10 @@ export default async function DocumentPage({
       docId={document.id}
       initialTitle={document.title}
       initialContent={document.content}
+      initialUpdatedAt={document.updatedAt.toISOString()}
       role={role}
       ownerName={document.owner.name}
+      currentUser={{ id: user.id, name: user.name }}
       collaborators={document.shares.map((s) => ({
         userId: s.userId,
         name: s.user.name,

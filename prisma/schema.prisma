@@ -14,23 +14,30 @@ model User {
   createdAt DateTime        @default(now())
   documents Document[]      @relation("owner")
   shares    DocumentShare[]
+  versions  DocumentVersion[]
+  comments  Comment[]
+  presence  Presence[]
 }
 
 model Document {
-  id        String          @id @default(cuid())
-  title     String          @default("Untitled document")
-  content   Json            @default("{}")
+  id        String            @id @default(cuid())
+  title     String            @default("Untitled document")
+  content   Json              @default("{}")
   ownerId   String
-  owner     User            @relation("owner", fields: [ownerId], references: [id], onDelete: Cascade)
+  owner     User              @relation("owner", fields: [ownerId], references: [id], onDelete: Cascade)
   shares    DocumentShare[]
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  versions  DocumentVersion[]
+  comments  Comment[]
+  presence  Presence[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 
   @@index([ownerId])
 }
 
 enum ShareRole {
   VIEWER
+  COMMENTER
   EDITOR
 }
 
@@ -45,4 +52,45 @@ model DocumentShare {
 
   @@unique([documentId, userId])
   @@index([userId])
+}
+
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  documentId  String
+  title       String
+  content     Json
+  label       String?
+  createdById String
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([documentId, createdAt])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  documentId String
+  authorId   String
+  body       String
+  quote      String?
+  resolved   Boolean  @default(false)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([documentId, createdAt])
+}
+
+model Presence {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+  editing    Boolean  @default(false)
+  lastSeenAt DateTime @default(now()) @updatedAt
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+  @@index([documentId, lastSeenAt])
 }

@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { ok, fail, handleError } from "@/lib/http";
 import { getDocumentAccess, canEdit, canManage } from "@/lib/access";
 import { updateDocumentSchema } from "@/lib/validation";
+import { maybeSnapshot } from "@/lib/versions";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -54,6 +55,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const { title, content } = updateDocumentSchema.parse(await req.json());
     if (content !== undefined && !isProseMirrorDoc(content)) {
       return fail("Invalid document content", 400);
+    }
+
+    if (content !== undefined) {
+      await maybeSnapshot(id, user.id);
     }
 
     const updated = await prisma.document.update({

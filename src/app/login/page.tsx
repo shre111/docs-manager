@@ -2,12 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FileText, ArrowRight } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { initials, colorFor } from "@/lib/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { ModeToggle } from "@/components/mode-toggle";
 
 const SEEDED = [
   { email: "alice@ajaia.test", name: "Alice", note: "Owns the sample documents" },
   { email: "bob@ajaia.test", name: "Bob", note: "Editor on a shared document" },
-  { email: "carol@ajaia.test", name: "Carol", note: "Viewer on a shared document" },
+  { email: "carol@ajaia.test", name: "Carol", note: "Commenter on a shared document" },
 ];
 
 export default function LoginPage() {
@@ -36,66 +42,79 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl font-bold text-slate-800">Ajaia Docs</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          A lightweight collaborative document editor. Sign in with a demo account
-          or any email — accounts are created on first sign-in.
-        </p>
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,theme(colors.primary/8%),transparent)]" />
+      <div className="absolute top-4 right-4">
+        <ModeToggle />
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-          Demo accounts
-        </p>
-        <div className="space-y-2">
-          {SEEDED.map((u) => (
-            <button
-              key={u.email}
-              onClick={() => login(u.email)}
-              disabled={busy !== null}
-              className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-left transition hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50"
-            >
-              <span>
-                <span className="block text-sm font-medium text-slate-800">{u.name}</span>
-                <span className="block text-xs text-slate-500">{u.note}</span>
-              </span>
-              <span className="text-xs text-slate-400">{u.email}</span>
-            </button>
-          ))}
+      <div className="w-full max-w-md">
+        <div className="mb-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
+            <FileText className="h-6 w-6" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Ajaia Docs</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            A collaborative document editor. Sign in with a demo account or any email.
+          </p>
         </div>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-          <span className="h-px flex-1 bg-slate-200" />
-          OR
-          <span className="h-px flex-1 bg-slate-200" />
-        </div>
+        <Card className="p-6">
+          <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Demo accounts
+          </p>
+          <div className="space-y-2">
+            {SEEDED.map((u) => (
+              <button
+                key={u.email}
+                onClick={() => login(u.email)}
+                disabled={busy !== null}
+                className="group flex w-full items-center gap-3 rounded-lg border p-3 text-left transition hover:border-primary/40 hover:bg-accent disabled:opacity-50"
+              >
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${colorFor(u.email)}`}
+                >
+                  {initials(u.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{u.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{u.note}</span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
+              </button>
+            ))}
+          </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            login(email);
-          }}
-        >
-          <label className="block text-sm font-medium text-slate-700">Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={busy !== null}
-            className="mt-3 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+          <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="bg-border h-px flex-1" />
+            OR
+            <span className="bg-border h-px flex-1" />
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              login(email);
+            }}
+            className="space-y-3"
           >
-            {busy ? "Signing in…" : "Continue"}
-          </button>
-        </form>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+            <Button type="submit" className="w-full" disabled={busy !== null}>
+              {busy ? "Signing in…" : "Continue"}
+            </Button>
+          </form>
 
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+          {error && <p className="text-destructive mt-3 text-sm">{error}</p>}
+        </Card>
+
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          Passwordless demo auth — an account is created on first sign-in.
+        </p>
       </div>
     </main>
   );

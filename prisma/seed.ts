@@ -5,7 +5,6 @@ const prisma = new PrismaClient();
 const welcomeDoc: Prisma.InputJsonValue = {
   type: "doc",
   content: [
-    { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Welcome to Ajaia Docs" }] },
     {
       type: "paragraph",
       content: [
@@ -33,8 +32,7 @@ const welcomeDoc: Prisma.InputJsonValue = {
 const sharedDoc: Prisma.InputJsonValue = {
   type: "doc",
   content: [
-    { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Q3 Planning Notes" }] },
-    { type: "paragraph", content: [{ type: "text", text: "Shared with the team. Editors can change this; viewers cannot." }] },
+    { type: "paragraph", content: [{ type: "text", text: "Shared with the team. Editors can change this, commenters can leave feedback, and viewers are read-only." }] },
     {
       type: "orderedList",
       content: [
@@ -62,7 +60,7 @@ async function main() {
     data: { title: "Welcome to Ajaia Docs", content: welcomeDoc, ownerId: alice.id },
   });
 
-  await prisma.document.create({
+  const planning = await prisma.document.create({
     data: {
       title: "Q3 Planning Notes",
       content: sharedDoc,
@@ -70,10 +68,27 @@ async function main() {
       shares: {
         create: [
           { userId: bob.id, role: "EDITOR" },
-          { userId: carol.id, role: "VIEWER" },
+          { userId: carol.id, role: "COMMENTER" },
         ],
       },
     },
+  });
+
+  await prisma.documentVersion.create({
+    data: {
+      documentId: planning.id,
+      title: planning.title,
+      content: sharedDoc,
+      label: "Initial draft",
+      createdById: alice.id,
+    },
+  });
+
+  await prisma.comment.createMany({
+    data: [
+      { documentId: planning.id, authorId: carol.id, body: "Should we add a timeline here?", quote: "Define goals" },
+      { documentId: planning.id, authorId: bob.id, body: "I'll own the assignments section.", resolved: false },
+    ],
   });
 
   console.log("Seeded users (alice, bob, carol) and sample documents.");

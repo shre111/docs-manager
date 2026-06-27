@@ -2,12 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useEditor, EditorContent, type Editor as TiptapEditor } from "@tiptap/react";
+import { ArrowLeft, MessageSquare, Check, Loader2, Eye, AlertCircle } from "lucide-react";
 import { editorExtensions, EMPTY_DOC } from "@/lib/tiptap";
 import { apiFetch } from "@/lib/api";
-import ShareDialog, { type Collaborator } from "@/components/ShareDialog";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { ModeToggle } from "@/components/mode-toggle";
+import { Toolbar } from "@/components/editor/Toolbar";
+import { PresenceAvatars, type ActiveUser } from "@/components/editor/PresenceAvatars";
+import { ExportMenu } from "@/components/editor/ExportMenu";
+import { VersionHistoryDialog } from "@/components/editor/VersionHistoryDialog";
+import { CommentsPanel } from "@/components/editor/CommentsPanel";
+import { ShareDialog, type Collaborator } from "@/components/ShareDialog";
 
-type AccessRole = "owner" | "editor" | "viewer";
+type AccessRole = "owner" | "editor" | "commenter" | "viewer";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 function isDoc(value: unknown): boolean {
@@ -18,24 +30,35 @@ export default function Editor({
   docId,
   initialTitle,
   initialContent,
+  initialUpdatedAt,
   role,
   ownerName,
   collaborators,
+  currentUser,
 }: {
   docId: string;
   initialTitle: string;
   initialContent: unknown;
+  initialUpdatedAt: string;
   role: AccessRole;
   ownerName: string;
   collaborators: Collaborator[];
+  currentUser: { id: string; name: string };
 }) {
+  const router = useRouter();
   const editable = role === "owner" || role === "editor";
+  const canComment = role !== "viewer";
+
   const [title, setTitle] = useState(initialTitle);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [shareOpen, setShareOpen] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [unresolved, setUnresolved] = useState(0);
+  const [active, setActive] = useState<ActiveUser[]>([]);
 
   const titleRef = useRef(title);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypedRef = useRef(0);
+  const seenUpdatedAtRef = useRef(initialUpdatedAt);
 
   useEffect(() => {
     titleRef.current = title;
@@ -53,11 +76,15 @@ export default function Editor({
     async (ed: TiptapEditor) => {
       setSaveState("saving");
       try {
-        await apiFetch(`/api/documents/${docId}`, {
+        const res = await apiFetch<{ updatedAt: string }>(`/api/documents/${docId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: titleRef.current.trim() || "Untitled document", content: ed.getJSON() }),
+          body: JSON.stringify({
+            title: titleRef.current.trim() || "Untitled document",
+            content: ed.getJSON(),
+          }),
         });
+        seenUpdatedAtRef.current = res.updatedAt;
         setSaveState("saved");
       } catch {
         setSaveState("error");
@@ -68,6 +95,7 @@ export default function Editor({
 
   const scheduleSave = useCallback(() => {
     if (!editor || !editable) return;
+    lastTypedRef.current = Date.now();
     setSaveState("saving");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => save(editor), 800);
@@ -88,12 +116,68 @@ export default function Editor({
     };
   }, []);
 
+  useEffect(() => {
+    apiFetch<{ comments: { resolved: boolean }[] }>(`/api/documents/${docId}/comments`)
+      .then((d) => setUnresolved(d.comments.filter((c) => !c.resolved).length))
+      .catch(() => {});
+  }, [docId]);
+
+  useEffect(() => {
+    let stopped = false;
+    async function beat() {
+      try {
+        const editing = editable && Date.now() - lastTypedRef.current < 4000;
+        const res = await apiFetch<{ updatedAt: string; active: ActiveUser[] }>(
+          `/api/documents/${docId}/presence`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ editing }),
+          },
+        );
+        if (stopped) return;
+        setActive(res.active);
+        const others = res.active.filter((u) => !u.isSelf);
+        if (res.updatedAt > seenUpdatedAtRef.current && others.length > 0) {
+          seenUpdatedAtRef.current = res.updatedAt;
+          toast("Updated by a collaborator", {
+            description: "Reload to see the latest version.",
+            action: { label: "Reload", onClick: () => router.refresh() },
+          });
+        }
+      } catch {
+        /* offline heartbeat: ignore */
+      }
+    }
+    beat();
+    const iv = setInterval(beat, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(iv);
+    };
+  }, [docId, editable, router]);
+
+  const handleRestored = useCallback(
+    (content: unknown, restoredTitle: string) => {
+      if (!editor) return;
+      editor.commands.setContent((content as object) ?? EMPTY_DOC);
+      setTitle(restoredTitle);
+      titleRef.current = restoredTitle;
+      save(editor);
+    },
+    [editor, save],
+  );
+
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-6 py-3">
-          <Link href="/" className="text-sm text-slate-500 transition hover:text-slate-800">
-            ← Docs
+    <div className="flex h-screen flex-col">
+      <header className="z-10 border-b bg-background/80 backdrop-blur">
+        <div className="flex items-center gap-1.5 px-3 py-2">
+          <Link
+            href="/"
+            aria-label="Back to documents"
+            className={buttonVariants({ variant: "ghost", size: "icon" })}
+          >
+            <ArrowLeft className="h-4 w-4" />
           </Link>
           <input
             value={title}
@@ -102,93 +186,91 @@ export default function Editor({
               setTitle(e.target.value);
               scheduleSave();
             }}
-            className="min-w-0 flex-1 rounded px-2 py-1 text-base font-medium text-slate-800 focus:bg-slate-50 focus:outline-none disabled:bg-transparent"
+            placeholder="Untitled document"
+            className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-medium outline-none focus:bg-accent disabled:cursor-default"
           />
+
+          <PresenceAvatars active={active} />
           <SaveStatus state={saveState} editable={editable} />
-          {role === "owner" && (
-            <button
-              onClick={() => setShareOpen(true)}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700"
-            >
-              Share
-            </button>
-          )}
+
+          <Separator orientation="vertical" className="mx-1 !h-5" />
+
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Comments"
+            onClick={() => setShowComments((v) => !v)}
+            className={cn("relative", showComments && "bg-accent")}
+          >
+            <MessageSquare className="h-4 w-4" />
+            {unresolved > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {unresolved}
+              </span>
+            )}
+          </Button>
+
+          <VersionHistoryDialog docId={docId} canEdit={editable} onRestored={handleRestored} />
+          <ExportMenu docId={docId} />
+          {role === "owner" && <ShareDialog docId={docId} initialCollaborators={collaborators} />}
+          <ModeToggle />
         </div>
-        {editable && editor && <Toolbar editor={editor} />}
-        {!editable && (
-          <div className="bg-amber-50 px-6 py-1.5 text-center text-xs text-amber-700">
-            View-only — shared by {ownerName}
+
+        {editable ? (
+          <div className="px-3 pb-2">{editor && <Toolbar editor={editor} />}</div>
+        ) : (
+          <div className="flex items-center justify-center gap-2 border-t bg-muted/50 py-1.5 text-xs text-muted-foreground">
+            <Eye className="h-3.5 w-3.5" />
+            {role === "commenter"
+              ? `Comment-only access — shared by ${ownerName}`
+              : `View-only access — shared by ${ownerName}`}
           </div>
         )}
       </header>
 
-      <main className="mx-auto max-w-3xl px-6 py-8">
-        <div className="rounded-lg border border-slate-200 bg-white px-10 py-12 shadow-sm">
-          <EditorContent editor={editor} />
+      <div className="flex min-h-0 flex-1">
+        <div className="flex-1 overflow-auto">
+          <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+            <div className="rounded-xl border bg-card px-6 py-10 shadow-sm sm:px-12">
+              <EditorContent editor={editor} />
+            </div>
+          </div>
         </div>
-      </main>
 
-      {shareOpen && (
-        <ShareDialog
-          docId={docId}
-          initialCollaborators={collaborators}
-          onClose={() => setShareOpen(false)}
-        />
-      )}
+        {showComments && (
+          <CommentsPanel
+            docId={docId}
+            canComment={canComment}
+            isOwner={role === "owner"}
+            currentUserId={currentUser.id}
+            onClose={() => setShowComments(false)}
+            onCountChange={setUnresolved}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
 function SaveStatus({ state, editable }: { state: SaveState; editable: boolean }) {
   if (!editable) return null;
-  const label =
-    state === "saving"
-      ? "Saving…"
-      : state === "saved"
-        ? "All changes saved"
-        : state === "error"
-          ? "Save failed — retrying on next edit"
-          : "";
-  const color = state === "error" ? "text-red-600" : "text-slate-400";
-  return <span className={`whitespace-nowrap text-xs ${color}`}>{label}</span>;
-}
-
-function Toolbar({ editor }: { editor: TiptapEditor }) {
-  const Btn = ({
-    onClick,
-    active,
-    label,
-    title,
-  }: {
-    onClick: () => void;
-    active?: boolean;
-    label: string;
-    title: string;
-  }) => (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className={`min-w-8 rounded px-2 py-1 text-sm transition hover:bg-slate-100 ${
-        active ? "bg-slate-200 text-slate-900" : "text-slate-600"
-      }`}
-    >
-      {label}
-    </button>
-  );
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-1 px-6 pb-2">
-      <Btn title="Bold" label="B" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()} />
-      <Btn title="Italic" label="I" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()} />
-      <Btn title="Underline" label="U" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()} />
-      <span className="mx-1 h-5 w-px bg-slate-200" />
-      <Btn title="Heading 1" label="H1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} />
-      <Btn title="Heading 2" label="H2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} />
-      <Btn title="Body text" label="P" active={editor.isActive("paragraph")} onClick={() => editor.chain().focus().setParagraph().run()} />
-      <span className="mx-1 h-5 w-px bg-slate-200" />
-      <Btn title="Bulleted list" label="• List" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()} />
-      <Btn title="Numbered list" label="1. List" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
-    </div>
-  );
+  if (state === "saving")
+    return (
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" /> Saving…
+      </span>
+    );
+  if (state === "saved")
+    return (
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Check className="h-3 w-3" /> Saved
+      </span>
+    );
+  if (state === "error")
+    return (
+      <span className="text-destructive flex items-center gap-1 text-xs">
+        <AlertCircle className="h-3 w-3" /> Save failed
+      </span>
+    );
+  return null;
 }

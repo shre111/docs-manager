@@ -26,23 +26,37 @@
 - **Duplicate editor extension.** The first editor config added `@tiptap/extension-underline`
   alongside StarterKit; a runtime warning revealed StarterKit v3 already includes Underline, so I
   dropped the redundant extension and centralized the extension list in one shared module.
-- **Google Fonts at build time.** The default layout fetched Geist from Google Fonts during build —
-  an avoidable network dependency and failure mode. I swapped it for a system font stack.
+- **`asChild` → `render`.** shadcn 4.x now ships on **Base UI** (not Radix), which replaces Radix's
+  `asChild` with a `render` prop. The first pass used `asChild` everywhere and failed type-checking;
+  I converted every trigger to the Base UI `render` pattern.
+- **Theme toggle bug caught by a screenshot.** A headless-Chrome screenshot showed dark mode wasn't
+  toggling — the handler compared `theme` (which is `"system"`) instead of `resolvedTheme`. AI's first
+  version looked plausible but was wrong; the visual check caught it and I fixed the logic.
+- **Markdown export without a DOM dependency.** Rather than pull in `turndown` (which needs a DOM in
+  Node), I wrote a small, unit-tested ProseMirror→Markdown serializer — deterministic and dependency-free.
 - **Environment realities over assumptions.** The "obvious" local DB on port 5432 failed because the
-  dev machine already ran two native Postgres instances; rather than accept the generated default, I
-  diagnosed the conflict and moved the container to port 5544. I also fixed `.gitignore` so
-  `.env.example` is committed while real secrets stay ignored.
+  dev machine already ran two native Postgres instances; I diagnosed the conflict and moved the
+  container to port 5544. I also fixed `.gitignore` so `.env.example` is committed while secrets stay ignored.
+
+## Stretch features + UI
+
+After the core was solid, AI accelerated the breadth work: the `Presence`/`Comment`/`DocumentVersion`
+models and their routes, and the shadcn/ui redesign (login, dashboard, editor with presence avatars,
+comments panel, version history, export menu, dark mode). I made the realtime design call myself —
+**polling + heartbeat over WebSockets** — because it runs on Vercel's serverless model with no paid
+realtime service, which the brief requires.
 
 ## How I verified correctness, UX, and reliability
 
-- **Automated tests** (`npm test`): the authorization matrix (`resolveRole`) and the file-import
-  conversion are unit-tested — the two highest-risk pieces of logic.
+- **Automated tests** (`npm test`, 14 passing): the authorization matrix (`resolveRole`), the
+  file-import conversion, and the Markdown export serializer — the highest-risk pieces of logic.
 - **End-to-end API checks**: verified access isolation (non-collaborators get 404), role enforcement
-  (viewers get 403 on edit/delete; editors can edit; only owners delete), and that `.md`, `.txt`,
-  and a hand-crafted `.docx` all convert to correct ProseMirror JSON. Unsupported types return 415.
-- **Build/typecheck**: `next build` passes TypeScript and page generation cleanly.
-- **UX**: confirmed read-only mode for viewers, the owned-vs-shared dashboard split, and that
-  formatting persists across refresh (structured JSON round-trip).
+  (commenters can comment but get 403 on edits; viewers read-only; only owners delete/manage shares),
+  `.md`/`.txt`/`.docx` import, comments, presence heartbeat, version snapshot + restore, and Markdown export.
+- **Build/typecheck**: `next build` passes TypeScript and generates all 18 routes cleanly.
+- **Visual verification**: drove headless Chrome (puppeteer-core) to screenshot the login, dashboard,
+  and editor (with the comments panel) in both light and dark mode — which is how the theme-toggle bug
+  above was found.
 
 The principle throughout: AI handled volume and ran the checks; I owned the architecture, the scope
 cuts, and every judgment call where the generated default was wrong for this context.

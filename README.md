@@ -8,13 +8,25 @@ documents, import files, and share them with teammates as viewers or editors.
 
 ## Features
 
-- **Rich-text editing** — bold, italic, underline, H1–H3, bulleted & numbered lists (TipTap / ProseMirror).
+**Core**
+
+- **Rich-text editing** — bold, italic, underline, H1–H3, lists, quote, code block, undo/redo (TipTap / ProseMirror).
 - **Documents** — create, rename (inline title), edit, and reopen. Content persists as structured JSON.
-- **Autosave** — debounced save with a live status indicator ("Saving…" / "All changes saved").
+- **Autosave** — debounced save with a live status indicator ("Saving…" / "Saved").
 - **File import** — turn a `.txt`, `.md`, or `.docx` file into a new editable document (max 2MB).
-- **Sharing** — share by email with **Viewer** (read-only) or **Editor** (can edit) roles.
+- **Sharing** — share by email with **Editor**, **Commenter**, or **Viewer** roles.
 - **Dashboard** — clear split between **My documents** and **Shared with me** (with role badges).
-- **Access control** — owner / editor / viewer enforced on every API route; non-collaborators get 404.
+- **Access control** — owner / editor / commenter / viewer enforced on every API route; non-collaborators get 404.
+
+**Stretch features (all implemented)**
+
+- **Real-time collaboration indicators** — live presence avatars showing who is viewing vs. editing
+  (heartbeat + polling), plus a "updated by a collaborator" reload prompt.
+- **Comments** — threaded document comments with optional quoted text, resolve/reopen, and delete.
+- **Version history** — automatic throttled snapshots + manual "save version", with one-click restore.
+- **Export** — download as **Markdown**, or **Export to PDF** via a clean print view.
+- **Role-based permissions** — three roles beyond basic access (Editor / Commenter / Viewer).
+- **Polished UI** — shadcn/ui components, light/dark mode, modern layout.
 
 ## Tech stack
 
@@ -22,6 +34,7 @@ documents, import files, and share them with teammates as viewers or editors.
 |---|---|
 | Framework | Next.js 16 (App Router) + TypeScript |
 | Editor | TipTap (ProseMirror), content stored as JSON |
+| UI | shadcn/ui (Base UI) + Tailwind CSS v4 + lucide icons + next-themes (dark mode) |
 | Database | PostgreSQL + Prisma ORM |
 | Auth | Signed-JWT cookie session with seeded users (mocked, by design) |
 | Validation | zod |
@@ -37,11 +50,12 @@ login page) or any email — an account is created on first sign-in.
 |---|---|
 | `alice@ajaia.test` | Owns the sample documents |
 | `bob@ajaia.test` | Editor on a shared document |
-| `carol@ajaia.test` | Viewer on a shared document |
+| `carol@ajaia.test` | Commenter on a shared document |
 
 To demo sharing: sign in as **Alice**, open a document, click **Share**, add `bob@ajaia.test` as
 Editor. Sign out, sign in as **Bob** — the document appears under *Shared with me* and is editable.
-Re-share as Viewer to see read-only mode.
+Sign in as **Carol** (Commenter) to see comment-only access; open two browser windows on the same
+document to see live presence avatars.
 
 ## Run locally
 
@@ -85,10 +99,11 @@ npm run dev                 # http://localhost:3000
 npm test
 ```
 
-Two suites cover the highest-risk logic:
+Three suites cover the highest-risk logic:
 
-- `tests/access.test.ts` — the authorization matrix (owner / editor / viewer / no-access).
+- `tests/access.test.ts` — the authorization matrix (owner / editor / commenter / viewer / no-access).
 - `tests/import.test.ts` — file → ProseMirror conversion for Markdown and plain text.
+- `tests/markdown.test.ts` — ProseMirror → Markdown export serializer.
 
 ## Deployment (Vercel + Neon)
 
@@ -105,7 +120,9 @@ Two suites cover the highest-risk logic:
 
 ## Limitations (by design)
 
-- **No real-time co-editing.** Saves are single-writer, last-write-wins.
+- **No real-time *co-editing* of content** (CRDT/merge). Presence indicators are real-time
+  (heartbeat + polling), but concurrent content saves are last-write-wins.
 - **Mocked auth** (no passwords/OAuth) — appropriate for a demo, not production.
 - **Imports convert to a document**; the original file is not stored as a downloadable blob.
+- **PDF export** uses the browser's print-to-PDF (a clean print view) — no server-side PDF engine.
 - Supported import types: `.txt`, `.md`, `.docx` only (stated in the UI and enforced server-side).

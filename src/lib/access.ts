@@ -1,21 +1,31 @@
 import { prisma } from "@/lib/prisma";
 
-export type AccessRole = "owner" | "editor" | "viewer";
+export type ShareRole = "VIEWER" | "COMMENTER" | "EDITOR";
+export type AccessRole = "owner" | "editor" | "commenter" | "viewer";
 
 export type AccessInput = {
   ownerId: string;
-  shares: { userId: string; role: "VIEWER" | "EDITOR" }[];
+  shares: { userId: string; role: ShareRole }[];
+};
+
+const SHARE_TO_ACCESS: Record<ShareRole, AccessRole> = {
+  EDITOR: "editor",
+  COMMENTER: "commenter",
+  VIEWER: "viewer",
 };
 
 export function resolveRole(userId: string, doc: AccessInput): AccessRole | null {
   if (doc.ownerId === userId) return "owner";
   const share = doc.shares.find((s) => s.userId === userId);
   if (!share) return null;
-  return share.role === "EDITOR" ? "editor" : "viewer";
+  return SHARE_TO_ACCESS[share.role];
 }
 
 export const canEdit = (role: AccessRole | null): boolean =>
   role === "owner" || role === "editor";
+
+export const canComment = (role: AccessRole | null): boolean =>
+  role === "owner" || role === "editor" || role === "commenter";
 
 export const canManage = (role: AccessRole | null): boolean => role === "owner";
 

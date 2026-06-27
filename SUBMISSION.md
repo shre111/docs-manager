@@ -19,7 +19,7 @@ Auth is passwordless. On the login page, click a demo account or enter any email
 |---|---|
 | `alice@ajaia.test` | Owner of the sample documents |
 | `bob@ajaia.test` | Editor on a shared document |
-| `carol@ajaia.test` | Viewer on a shared document |
+| `carol@ajaia.test` | Commenter on a shared document |
 
 **Sharing demo:** sign in as Alice → open a doc → **Share** → add `bob@ajaia.test` as Editor →
 sign out → sign in as Bob → it appears under *Shared with me* and is editable.
@@ -41,22 +41,29 @@ sign out → sign in as Bob → it appears under *Shared with me* and is editabl
 
 ## Feature status
 
-**Working end to end:**
-- Document create / rename / edit / reopen with rich-text (bold, italic, underline, H1–H3, lists)
+**Core — working end to end:**
+- Document create / rename / edit / reopen with rich-text (bold, italic, underline, H1–H3, lists, quote, code)
 - Debounced autosave with status indicator; formatting persists across refresh
 - File import: `.txt`, `.md`, `.docx` → new editable document (≤2MB; unsupported types rejected)
-- Sharing by email with Viewer / Editor roles; owned-vs-shared dashboard with role badges
-- Access control enforced server-side (owner / editor / viewer; non-collaborators get 404)
+- Sharing by email with Editor / Commenter / Viewer roles; owned-vs-shared dashboard with role badges
+- Access control enforced server-side (owner / editor / commenter / viewer; non-collaborators get 404)
 - Persistence in Postgres; validation + consistent error handling
-- Automated tests; production deployment
+- Automated tests; production-ready build
+
+**All optional stretch features — implemented:**
+- Real-time collaboration indicators (live presence avatars: viewing vs. editing)
+- Comments (with quoted text, resolve/reopen, delete)
+- Document version history (auto + manual snapshots, one-click restore)
+- Export to Markdown and PDF
+- Role-based permissions beyond basic access (3 roles)
+- Polished shadcn/ui UI with light/dark mode
 
 **Intentionally incomplete (see ARCHITECTURE.md):**
-- No real-time co-editing (single-writer, last-write-wins)
+- No true real-time *co-editing* of content (presence is live; content saves are last-write-wins)
 - Mocked auth (no passwords/OAuth)
-- No raw-file blob storage; no version history or export yet
+- Comments quote a snapshot of selected text rather than tracking live ranges
 
-**With another 2–4 hours:** presence indicators → Yjs real-time editing; document version history;
-export to Markdown/PDF; real auth via NextAuth.
+**With another 2–4 hours:** Yjs for merge-free co-editing; real auth via NextAuth; range-anchored comments.
 
 ## Run locally (summary)
 

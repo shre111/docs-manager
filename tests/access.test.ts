@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { resolveRole, canEdit, canManage, type AccessInput } from "@/lib/access";
+import { resolveRole, canEdit, canComment, canManage, type AccessInput } from "@/lib/access";
 
 const OWNER = "user-owner";
 const EDITOR = "user-editor";
+const COMMENTER = "user-commenter";
 const VIEWER = "user-viewer";
 const STRANGER = "user-stranger";
 
@@ -10,6 +11,7 @@ const doc: AccessInput = {
   ownerId: OWNER,
   shares: [
     { userId: EDITOR, role: "EDITOR" },
+    { userId: COMMENTER, role: "COMMENTER" },
     { userId: VIEWER, role: "VIEWER" },
   ],
 };
@@ -19,11 +21,9 @@ describe("resolveRole", () => {
     expect(resolveRole(OWNER, doc)).toBe("owner");
   });
 
-  it("returns 'editor' for a user shared with EDITOR role", () => {
+  it("maps each share role to the matching access role", () => {
     expect(resolveRole(EDITOR, doc)).toBe("editor");
-  });
-
-  it("returns 'viewer' for a user shared with VIEWER role", () => {
+    expect(resolveRole(COMMENTER, doc)).toBe("commenter");
     expect(resolveRole(VIEWER, doc)).toBe("viewer");
   });
 
@@ -41,13 +41,23 @@ describe("capability helpers", () => {
   it("canEdit is true only for owner and editor", () => {
     expect(canEdit("owner")).toBe(true);
     expect(canEdit("editor")).toBe(true);
+    expect(canEdit("commenter")).toBe(false);
     expect(canEdit("viewer")).toBe(false);
     expect(canEdit(null)).toBe(false);
+  });
+
+  it("canComment is true for owner, editor, and commenter", () => {
+    expect(canComment("owner")).toBe(true);
+    expect(canComment("editor")).toBe(true);
+    expect(canComment("commenter")).toBe(true);
+    expect(canComment("viewer")).toBe(false);
+    expect(canComment(null)).toBe(false);
   });
 
   it("canManage (delete + sharing) is true only for the owner", () => {
     expect(canManage("owner")).toBe(true);
     expect(canManage("editor")).toBe(false);
+    expect(canManage("commenter")).toBe(false);
     expect(canManage("viewer")).toBe(false);
     expect(canManage(null)).toBe(false);
   });

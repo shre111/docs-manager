@@ -20,7 +20,7 @@ and the same schema validates imports. The TipTap extension list lives in one mo
 
 **Authorization as a single, tested function.** Sharing is the area most likely to have a security
 bug, so it gets the most rigor. `resolveRole(userId, doc)` is a pure function returning
-`owner | editor | viewer | null`; every document route resolves access through it before acting, and
+`owner | editor | commenter | viewer | null`; every document route resolves access through it, and
 non-collaborators receive a 404 (existence is not leaked). The pure core is unit-tested
 exhaustively without a database, and `canEdit` / `canManage` derive capabilities from the role so
 the rules live in exactly one place.
@@ -51,23 +51,36 @@ All API inputs are parsed with zod. A single `handleError` helper maps `ZodError
 client can surface a meaningful message everywhere. Document content is additionally guarded to be a
 ProseMirror `doc` before it is written.
 
-## What I deprioritized (and would do next)
+## Stretch features (all five implemented)
 
-**Working today:** auth/session, document CRUD, rich-text editing with autosave, `.txt`/`.md`/`.docx`
-import, viewer/editor sharing with enforced access control, owned-vs-shared dashboard, persistence,
-validation/error handling, automated tests, deployment.
+Each was chosen to add depth without destabilizing the core, and reuses existing infrastructure:
 
-**Intentionally cut:**
-- **Real-time collaboration** (CRDT/WebSockets). High effort; the assignment rewards depth over
-  breadth. The sharing/roles model is the depth area instead. *Next 2–4h:* presence indicators, then
-  Yjs for true co-editing.
-- **Production auth.** *Next:* magic-link or OAuth via NextAuth.
-- **Versioning & export.** *Next:* a `DocumentVersion` snapshot table and export to Markdown/PDF
-  (the conversion plumbing already exists in reverse).
-- **Granular permissions** beyond viewer/editor (e.g. comment-only, link sharing).
+- **Real-time collaboration indicators** — a `Presence` table updated by a 5s heartbeat; clients poll
+  for active users (last-seen < 15s) and render avatars with a viewing/editing state. The same poll
+  surfaces a "updated by a collaborator" prompt by comparing `updatedAt`. Polling (not WebSockets)
+  is the deliberate choice: it works on Vercel's serverless runtime with no external realtime service.
+- **Comments** — a `Comment` model with optional quoted text, resolve/reopen, and delete; gated by
+  the new `canComment` capability so commenters participate but cannot edit.
+- **Version history** — a `DocumentVersion` table. Snapshots are captured automatically (throttled to
+  once per 30s of changes) and on demand, with one-click restore (which snapshots the current state
+  first, so restores are themselves reversible).
+- **Export** — Markdown via a small, unit-tested ProseMirror→Markdown serializer (no new dependency);
+  PDF via a clean print view that the browser saves as PDF (no server-side PDF engine needed).
+- **Role-based permissions** — three roles (Editor / Commenter / Viewer), resolved through the same
+  single `resolveRole` function and capability helpers.
+
+The UI was rebuilt on **shadcn/ui** (Base UI + Tailwind v4) with light/dark mode via `next-themes`.
+
+## What I deliberately did *not* build
+
+- **True real-time co-editing** (CRDT/operational transform). Presence is live, but concurrent content
+  saves remain last-write-wins. *Next 2–4h:* Yjs + a y-websocket (or y-partykit) provider for merge-free
+  co-editing.
+- **Production auth** (passwords/OAuth). *Next:* magic-link or OAuth via NextAuth.
+- **Anchored comments** tied to live text ranges (current comments quote a snapshot of the selection).
 
 ## Known constraints
 
-- Last-write-wins on concurrent edits (acceptable for single-writer; documented).
+- Last-write-wins on concurrent content edits (presence indicators mitigate surprise; documented).
 - Local Postgres is mapped to host port **5544** because two native Postgres instances already
   occupied 5432/5433 on the dev machine; production uses Neon over the standard URL.
